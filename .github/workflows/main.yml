@@ -176,8 +176,7 @@ jobs:
     secrets:
       app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-  # When a release tag points at this commit, pushes both images under its version and then attaches
-  # release.json. It builds them again, so a base registry that goes down after the `images` job
+  # Pushes both images of the newest release and then attaches release.json, when no earlier run did. It builds them again, so a base registry that goes down after the `images` job
   # fails the release, and a rerun finishes it.
   release-images:
     needs: [release, images]
@@ -226,8 +225,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: bun run --silent ci:release:images
 
-  # Sends each package version that npm lacks, from the tarballs that this run packed, when the
-  # release tag points at this run's commit. It runs after the images, so a failed image release
+  # Sends each package version that npm lacks, from the tarballs that this run packed. It runs after the images, so a failed image release
   # keeps the version off npm until a rerun finishes both.
   publish:
     needs: [release, pack, release-images]

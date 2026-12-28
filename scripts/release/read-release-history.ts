@@ -2,7 +2,7 @@ import { $ } from 'bun';
 import type { Migration } from './types.ts';
 
 export interface ReleaseHistory {
-  // The release tag on the commit, or null when none points at it.
+  // The newest release tag that the commit holds, or null before the first release.
   readonly tag: string | null;
 
   // The tag of the release before, or null for the first release.
@@ -13,25 +13,13 @@ export interface ReleaseHistory {
 // A release or a prerelease, such as v0.2.0-rc.1, which npm takes too.
 const releaseTagPattern = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
-// What git says about a commit's release. It needs the whole history and every tag.
+// What git says about the newest release that a commit holds. It needs the whole history and every tag.
 export async function readReleaseHistory(root: string, commit: string): Promise<ReleaseHistory> {
-  const at = await readLines(root, ['tag', '--points-at', commit]);
-
-  const tags = at.filter((name) => releaseTagPattern.test(name));
-
-  if (tags.length > 1) {
-    throw new Error(`more than one release tag points at ${commit}: ${tags.join(', ')}`);
-  }
-
-  const tag = tags[0] ?? null;
-
   const merged = await readLines(root, ['tag', '--merged', commit]);
 
-  const earlier = merged
-    .filter((name) => releaseTagPattern.test(name) && name !== tag)
+  const [tag = null, since = null] = merged
+    .filter((name) => releaseTagPattern.test(name))
     .toSorted((left, right) => Bun.semver.order(right.slice(1), left.slice(1)));
-
-  const since = earlier[0] ?? null;
 
   const added = await readMigrations(root, commit);
 

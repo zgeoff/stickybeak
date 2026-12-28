@@ -90,12 +90,22 @@ test('it orders prereleases by number', async () => {
   expect(history.since).toBe('v0.3.0-rc.10');
 });
 
-test('it finds no tag on a commit that no release tagged', async () => {
+test('it reads the newest release from a commit merged after its tag', async () => {
   const ctx = await setupTest();
 
   await ctx.tag('v0.1.0', 0);
 
   const history = await readReleaseHistory(ctx.repo.path, ctx.repo.commits[1] ?? '');
+
+  expect(history.tag).toBe('v0.1.0');
+});
+
+test('it finds no release on a commit older than the first tag', async () => {
+  const ctx = await setupTest();
+
+  await ctx.tag('v0.1.0', 1);
+
+  const history = await readReleaseHistory(ctx.repo.path, ctx.repo.commits[0] ?? '');
 
   expect(history.tag).toBeNull();
 });

@@ -11,9 +11,12 @@ runbook to turn releases on, and when a release stops halfway. Both images are a
 1. A push to `main` with a `feat`, a `fix` or a breaking change opens or updates the release pull
    request, which the release job merges once its checks pass. Below 1.0.0, a breaking change bumps
    the minor version.
-2. The run of that merge tags `v<version>`.
+2. The run of that merge tags `v<version>` and ships it. When GitHub replaces that run in the queue,
+   or it fails before it pushes an image, the next push run on `main` that passes tags the release
+   if needed, and ships it from its own commit. When a newer release is out by then, the older
+   version stays unshipped.
 3. The same run pushes both images under the version, and then attaches `release.json`. When you
-   find `release.json`, both images are there.
+   find `release.json`, both images are there. It names the commit that the images were built from.
 4. The same run publishes both packages to npm, after the images.
 
 ## Turn releases on
@@ -75,28 +78,17 @@ only when CI can make its first release within 2 days. If a publisher expires, r
 ## When a release stops halfway
 
 Rerun jobs rather than building or uploading anything by hand. A rerun keeps each image that the
-registry already holds under the version and that was built from the release's commit, so no
+registry already holds under the version, if the image was built from the commit of the rerun. No
 published digest changes.
 
 - **A job of the release run failed,** such as `publish`, or `release-images` because a base
-  registry was down: fix the cause, and rerun the failed jobs of that run.
-- **`release-images` says that a tag holds no `release.json`:** the run of the release merge was
-  replaced in the queue, cancelled, or failed before it tagged, and a later run made the tag. Images
-  and packages ship only from the run of the tagged commit, so rerun all jobs of that commit's run
-  of `main.yml`:
-
-  ```sh
-  gh run list -R zgeoff/stickybeak --workflow main.yml --commit "$(git rev-parse 'v<version>^{commit}')"
-  gh run rerun <run_id> -R zgeoff/stickybeak
-  ```
-
-  GitHub refuses a rerun of a run older than 30 days. When it refuses, or when the commit has no
-  run, ship the next release.
-
-- **`release-images` says that an image is published from another commit:** someone pushed that
-  version by hand, or the tag moved. The job leaves the image alone and attaches no `release.json`.
-  Delete that version of the package on GitHub, and rerun the failed job. A host that already pulled
-  it keeps the other build until you move it to the released digest.
+  registry was down: fix the cause, and rerun the failed jobs of that run. If neither image was
+  pushed, the next push run that passes also ships the release, from its own commit.
+- **`release-images` says that an image is published from another commit:** an earlier run pushed
+  one image and then stopped, or someone pushed that version by hand. The job leaves the image alone
+  and attaches no `release.json`. Rerun the failed job of the earlier run. When you can't rerun it,
+  or there is no earlier run, ship the next release. Never delete the published image, because a
+  host may already run it.
 - **The release pull request stays open:** its checks failed, or ran longer than the release job
   waits. Fix a failed check. The next push run tries the merge again.
 - **`publish` fails with `ENEEDAUTH`:** the trusted publisher expired or names another workflow or
