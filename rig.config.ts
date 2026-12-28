@@ -15,9 +15,10 @@ export default defineRig({
     'stickybeak-test-server': {
       package: 'services/server',
       source: 'src/test-utils/run-fake-server.ts',
-      build:
-        'bun build src/test-utils/run-fake-server.ts --target bun --outfile dist/test-server.js',
-      artifact: 'dist/test-server.js',
+
+      // the SQLite package's worker is a second output file
+      build: 'bun build src/test-utils/run-fake-server.ts --target bun --outdir dist/test-server',
+      artifact: 'dist/test-server/run-fake-server.js',
     },
   },
 });
