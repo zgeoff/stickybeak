@@ -13,7 +13,8 @@ runbook to turn releases on, and when a release stops halfway. Both images are a
    the minor version.
 2. The run of that merge tags `v<version>` and ships it. When GitHub replaces that run in the queue,
    or it fails before it pushes an image, the next push run on `main` that passes tags the release
-   if needed, and ships it from its own commit.
+   if needed, and ships it from its own commit. When a newer release is out by then, the older
+   version stays unshipped.
 3. The same run pushes both images under the version, and then attaches `release.json`. When you
    find `release.json`, both images are there. It names the commit that the images were built from.
 4. The same run publishes both packages to npm, after the images.
@@ -86,9 +87,8 @@ published digest changes.
 - **`release-images` says that an image is published from another commit:** an earlier run pushed
   one image and then stopped, or someone pushed that version by hand. The job leaves the image alone
   and attaches no `release.json`. Rerun the failed job of the earlier run. When you can't rerun it,
-  or there is no earlier run, delete that version of the package on GitHub, and rerun the failed job
-  of the newer run. A host that already pulled the deleted image keeps that build until you move it
-  to the released digest.
+  or there is no earlier run, ship the next release. Never delete the published image, because a
+  host may already run it.
 - **The release pull request stays open:** its checks failed, or ran longer than the release job
   waits. Fix a failed check. The next push run tries the merge again.
 - **`publish` fails with `ENEEDAUTH`:** the trusted publisher expired or names another workflow or
