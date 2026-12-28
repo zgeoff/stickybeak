@@ -25,8 +25,8 @@ const imageRepositories = {
 
 const manifestFile = 'release.json';
 
-// Ships the images and release.json of the release tagged at the commit, when there is one.
-// release.json goes last, so a reader that finds it finds both images. A rerun finishes a release
+// Ships the images and release.json of the newest release that the commit holds, when no earlier run
+// finished it. release.json goes last, so a reader that finds it finds both images. A rerun finishes a release
 // that stopped halfway, and keeps each image that the registry already holds under the version.
 export async function runImageRelease(dependencies: ImageReleaseDependencies): Promise<void> {
   const history = await readReleaseHistory(dependencies.root, dependencies.commit);
@@ -34,9 +34,7 @@ export async function runImageRelease(dependencies: ImageReleaseDependencies): P
   const tag = history.tag;
 
   if (tag === null) {
-    await requireShipped(dependencies, history.since);
-
-    dependencies.log('no release tag points at this commit, so there is nothing to release');
+    dependencies.log('no release tag is on main yet, so there is nothing to release');
 
     return;
   }
@@ -80,25 +78,6 @@ export async function runImageRelease(dependencies: ImageReleaseDependencies): P
   await dependencies.releases.writeAsset(tag, path);
 
   dependencies.log(`released ${tag}`);
-}
-
-// The run of a release's own commit ships it. GitHub can drop that run from its queue, and a later
-// run then tags a release that nothing ships, so the later run fails and says so.
-async function requireShipped(
-  dependencies: ImageReleaseDependencies,
-  tag: string | null,
-): Promise<void> {
-  if (tag === null) {
-    return;
-  }
-
-  const assets = await dependencies.releases.readAssetNames(tag);
-
-  if (!assets.includes(manifestFile)) {
-    throw new Error(
-      `${tag} is tagged and holds no ${manifestFile}, so no run finished it; rerun the main run of its commit, as docs/runbooks/release.md shows`,
-    );
-  }
 }
 
 // The image by digest, built and pushed only when the registry lacks its tag, so a published digest

@@ -72,7 +72,7 @@ async function setupTest() {
   return { dependencies, tag, pushLater, pushed, assets, failing, tags, readManifest };
 }
 
-test('it releases nothing when no release tag points at the commit', async () => {
+test('it releases nothing before the first release tag', async () => {
   const ctx = await setupTest();
 
   await runImageRelease(ctx.dependencies);
@@ -80,20 +80,18 @@ test('it releases nothing when no release tag points at the commit', async () =>
   expect({ pushed: ctx.pushed, assets: ctx.assets }).toStrictEqual({ pushed: [], assets: [] });
 });
 
-test('it fails when the newest release was never shipped by its own run', async () => {
+test('it ships, from a later push, a release that its own run never finished', async () => {
   const ctx = await setupTest();
 
   await ctx.tag();
 
   const commit = await ctx.pushLater();
-  const settled = await toSettledResult(runImageRelease({ ...ctx.dependencies, commit }));
 
-  expect({ settled, pushed: ctx.pushed }).toMatchObject({
-    settled: {
-      status: 'rejected',
-      reason: { message: expect.stringMatching(/^v0\.1\.0 is tagged and holds no release\.json/u) },
-    },
-    pushed: [],
+  await runImageRelease({ ...ctx.dependencies, commit });
+
+  expect({ pushed: ctx.pushed, manifest: await ctx.readManifest() }).toMatchObject({
+    pushed: ['ghcr.io/zgeoff/stickybeak:0.1.0', 'ghcr.io/zgeoff/stickybeak-machine:0.1.0'],
+    manifest: { tag: 'v0.1.0', commit },
   });
 });
 
