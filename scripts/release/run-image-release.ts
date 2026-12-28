@@ -92,7 +92,7 @@ async function writeMissingImage(
   if (published !== null) {
     if (published.revision !== image.revision) {
       throw new Error(
-        `${image.ref} is published from ${published.revision ?? 'an unnamed commit'}, not ${image.revision}; delete that version of the package on GitHub, then rerun this job`,
+        `${image.ref} is published from ${published.revision ?? 'an unnamed commit'}, not ${image.revision}; rerun the main run of that commit, as docs/runbooks/release.md shows`,
       );
     }
 

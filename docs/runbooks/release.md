@@ -11,10 +11,11 @@ runbook to turn releases on, and when a release stops halfway. Both images are a
 1. A push to `main` with a `feat`, a `fix` or a breaking change opens or updates the release pull
    request, which the release job merges once its checks pass. Below 1.0.0, a breaking change bumps
    the minor version.
-2. The run of that merge tags `v<version>`. When GitHub replaces that run in the queue, or it fails,
-   the next run that passes takes its place.
+2. The run of that merge tags `v<version>` and ships it. When GitHub replaces that run in the queue,
+   or it fails before it pushes an image, the next push run on `main` that passes tags the release
+   if needed, and ships it from its own commit.
 3. The same run pushes both images under the version, and then attaches `release.json`. When you
-   find `release.json`, both images are there.
+   find `release.json`, both images are there. It names the commit that the images were built from.
 4. The same run publishes both packages to npm, after the images.
 
 ## Turn releases on
@@ -76,17 +77,18 @@ only when CI can make its first release within 2 days. If a publisher expires, r
 ## When a release stops halfway
 
 Rerun jobs rather than building or uploading anything by hand. A rerun keeps each image that the
-registry already holds under the version and that was built from the same commit, so no published
-digest changes.
+registry already holds under the version, if the image was built from the commit of the rerun. No
+published digest changes.
 
 - **A job of the release run failed,** such as `publish`, or `release-images` because a base
-  registry was down: fix the cause, and rerun the failed jobs of that run. When neither image went
-  out, the next push run also ships the release, from its own commit.
+  registry was down: fix the cause, and rerun the failed jobs of that run. If neither image was
+  pushed, the next push run that passes also ships the release, from its own commit.
 - **`release-images` says that an image is published from another commit:** an earlier run pushed
   one image and then stopped, or someone pushed that version by hand. The job leaves the image alone
-  and attaches no `release.json`. Rerun the failed job of the earlier run. When there is none,
-  delete that version of the package on GitHub, and rerun the failed job of this one. A host that
-  already pulled it keeps the other build until you move it to the released digest.
+  and attaches no `release.json`. Rerun the failed job of the earlier run. When you can't rerun it,
+  or there is no earlier run, delete that version of the package on GitHub, and rerun the failed job
+  of the newer run. A host that already pulled the deleted image keeps that build until you move it
+  to the released digest.
 - **The release pull request stays open:** its checks failed, or ran longer than the release job
   waits. Fix a failed check. The next push run tries the merge again.
 - **`publish` fails with `ENEEDAUTH`:** the trusted publisher expired or names another workflow or
