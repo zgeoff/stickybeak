@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/zgeoff/stickybeak/compare/v0.1.1...v0.1.2) (2026-12-31)
+
+### Bug Fixes
+
+- **deps:** update 2 packages to fix advisories
+  ([#40](https://github.com/zgeoff/stickybeak/issues/40))
+  ([437e6f3](https://github.com/zgeoff/stickybeak/commit/437e6f3306f59ec20d11653abc9b14629628c8e3))
+
 ## [0.1.1](https://github.com/zgeoff/stickybeak/compare/v0.1.0...v0.1.1) (2026-12-25)
 
 ### Bug Fixes
