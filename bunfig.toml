@@ -6,8 +6,6 @@ exact = true
 # install only releases at least 7 days old
 minimumReleaseAge = 604800
 # each first-party package by its full name; `bun x @zgeoff/chex dependency-gates` lists any missing
-# @isaacs/nonrecursive-glob-match 1.1.11 (published 2026-12-25, patches GHSA-69rp-mmxg-f33g) ages past the gate ~2027-01-01 — remove then (audit-fix)
-# minimatch 11.0.25 (published 2026-12-25, patches GHSA-p9q2-3w37-w9wr + GHSA-69rp-mmxg-f33g) ages past the gate ~2027-01-01 — remove then (audit-fix)
 minimumReleaseAgeExcludes = [
   "@impz/client",
   "@impz/testing",
@@ -27,8 +25,6 @@ minimumReleaseAgeExcludes = [
   "@zgeoff/rig",
   "@zgeoff/std",
   "@zgeoff/testing",
-  "@isaacs/nonrecursive-glob-match",
-  "minimatch",
 ]
 
 [test]
