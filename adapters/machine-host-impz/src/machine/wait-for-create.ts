@@ -17,7 +17,7 @@ export async function waitForCreate(
   const operations = await ctx.client.operations.list({ limit: operationsRead }, { signal });
 
   const create = operations.find(
-    (operation) => operation.kind === 'imp.create' && operation.impId === imp.id,
+    (operation) => operation.kind === 'imp.create' && operation.impID === imp.id,
   );
 
   if (create !== undefined) {

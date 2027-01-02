@@ -1,7 +1,8 @@
-import { ORPCError } from '@impz/client';
 import type { MachineHost } from '@stickybeak/previews';
-import { isNotFound, readImp } from '../client/read-imp.ts';
+import { pickFailure } from '../client/pick-failure.ts';
+import { readImp } from '../client/read-imp.ts';
 import { toImpzError } from '../client/to-impz-error.ts';
+import { waitForChange } from '../client/wait-for-change.ts';
 import { withTimeLimit } from '../client/with-time-limit.ts';
 import { answerLimitMs } from '../constants.ts';
 import type { ImpzHostContext } from '../types.ts';
@@ -30,19 +31,28 @@ async function sendSleep(
   signal: AbortSignal,
 ): ReturnType<MachineHost['sleep']> {
   try {
-    await ctx.client.imps.sleep({ name: ref }, { signal });
+    const slept = await ctx.client.imps.sleep({ name: ref }, { signal });
+
+    await waitForChange(ctx.client, slept, signal);
 
     return { kind: 'asleep' };
   } catch (error) {
-    if (isNotFound(error)) {
+    // impz refuses a sleep in its answer, or in the operation that the answer names
+    const failure = pickFailure(error);
+
+    if (failure.kind !== 'refused') {
+      throw error;
+    }
+
+    if (failure.code === 'NOT_FOUND') {
       return { kind: 'asleep' };
     }
 
-    if (error instanceof ORPCError && error.code === 'LEASED') {
-      return { kind: 'refused', reason: error.message };
+    if (failure.code === 'LEASED') {
+      return { kind: 'refused', reason: failure.message };
     }
 
-    if (!(error instanceof ORPCError && error.code === 'INVALID_STATE')) {
+    if (failure.code !== 'INVALID_STATE') {
       throw error;
     }
 
@@ -50,7 +60,7 @@ async function sendSleep(
 
     // a stopped imp, or one in error, holds no memory
     if (imp?.state === 'creating') {
-      return { kind: 'refused', reason: error.message };
+      return { kind: 'refused', reason: failure.message };
     }
 
     return { kind: 'asleep' };

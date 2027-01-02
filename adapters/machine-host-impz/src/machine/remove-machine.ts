@@ -1,5 +1,6 @@
 import { isNotFound, readImp } from '../client/read-imp.ts';
 import { toImpzError } from '../client/to-impz-error.ts';
+import { waitForChange } from '../client/wait-for-change.ts';
 import { withTimeLimit } from '../client/with-time-limit.ts';
 import { answerLimitMs } from '../constants.ts';
 import type { ImpzHostContext } from '../types.ts';
@@ -19,7 +20,9 @@ export async function removeMachine(ctx: ImpzHostContext, name: string): Promise
 
       try {
         // the ID too, so the call never deletes a replacement under the same name
-        await ctx.client.imps.remove({ name: ref, id: imp.id }, { signal });
+        const removed = await ctx.client.imps.remove({ name: ref, id: imp.id }, { signal });
+
+        await waitForChange(ctx.client, removed, signal);
       } catch (error) {
         if (!isNotFound(error)) {
           throw error;

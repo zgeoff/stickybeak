@@ -4,6 +4,7 @@ import { match } from 'ts-pattern';
 import { pickFailure } from '../client/pick-failure.ts';
 import { readImp } from '../client/read-imp.ts';
 import { toImpzError } from '../client/to-impz-error.ts';
+import { waitForChange } from '../client/wait-for-change.ts';
 import { withTimeLimit } from '../client/with-time-limit.ts';
 import { answerLimitMs } from '../constants.ts';
 import { ImpzError } from '../impz-error.ts';
@@ -78,7 +79,9 @@ async function bringUp(ensure: Ensure) {
   if (imp.httpPort !== spec.port) {
     ensure.markSent();
 
-    await ctx.client.imps.update({ name: ref, httpPort: spec.port }, { signal });
+    const updated = await ctx.client.imps.update({ name: ref, httpPort: spec.port }, { signal });
+
+    await waitForChange(ctx.client, updated, signal);
   }
 
   await writeGrants(ctx, { ref, secrets: spec.secrets, signal }, ensure.markSent);
@@ -86,11 +89,12 @@ async function bringUp(ensure: Ensure) {
   // waking a running imp changes nothing, and an idle one may have gone to sleep since the read
   ensure.markSent();
 
-  const awake = await ctx.client.imps.wake({ name: ref, restartError: true }, { signal });
+  const woken = await ctx.client.imps.wake({ name: ref, restartError: true }, { signal });
 
+  await waitForChange(ctx.client, woken, signal);
   await waitForDaemon(ctx, ref, signal);
 
-  const machine = await readMachine(ctx.client, { ...awake, state: 'running' }, signal);
+  const machine = await readMachine(ctx.client, { ...imp, state: 'running' }, signal);
 
   return machine;
 }
