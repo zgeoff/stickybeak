@@ -90,10 +90,12 @@ async function bringUp(ensure: Ensure) {
   const woken = await ctx.client.imps.wake({ name: ref, restartError: true }, { signal });
 
   await waitForChange(ctx.client, woken, signal);
-  await waitForDaemon(ctx, ref, signal);
 
-  // another imp may have taken the name since the first read
+  // another imp may have taken the name since the first read, or take it later, so the rest goes by ID
   const awake = await readMadeImp(ctx, ref, signal);
+
+  await waitForDaemon(ctx, awake.id, signal);
+
   const machine = await readMachine(ctx.client, awake, signal);
 
   return machine;

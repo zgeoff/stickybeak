@@ -19,8 +19,8 @@ export async function readImp(
   }
 }
 
-// Whether impz found no imp, in its answer or in the work that followed. An operation that impz can't
-// find leaves open whether the imp is gone.
+// Whether impz found no imp, in its answer or in the work that followed. Any other thing that
+// is missing, such as the operation, leaves open whether the imp is gone.
 export function isNotFound(error: unknown): boolean {
   if (error instanceof OperationError) {
     return error.code === 'NOT_FOUND';
@@ -29,6 +29,7 @@ export function isNotFound(error: unknown): boolean {
   return (
     error instanceof ORPCError &&
     error.code === 'NOT_FOUND' &&
-    !(isRecord(error.data) && error.data['kind'] === 'operation')
+    isRecord(error.data) &&
+    error.data['kind'] === 'imp'
   );
 }
