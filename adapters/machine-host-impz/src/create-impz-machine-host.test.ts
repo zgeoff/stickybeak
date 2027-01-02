@@ -6,6 +6,7 @@ import { createFakeClock } from '@zgeoff/testing/clock';
 import invariant from 'tiny-invariant';
 import { createImpzMachineHost } from './create-impz-machine-host.ts';
 import { addHTTPSAddress } from './test-utils/add-https-address.ts';
+import { buildFailedOperationAnswer } from './test-utils/build-failed-operation-answer.ts';
 import { readRunning } from './test-utils/read-running.ts';
 import { startTestImpz } from './test-utils/start-test-impz.ts';
 import type { Fetch, ImpzMachineHostOptions } from './types.ts';
@@ -23,6 +24,9 @@ async function setupTest(options: Partial<ImpzMachineHostOptions> = {}) {
   // a path here loses the answer to its next call, after impz has done the work
   const lost = new Set<string>();
 
+  // a path here withholds each answer until its promise resolves
+  const held = new Map<string, Promise<void>>();
+
   // whether impz serves HTTPS, and so lists an HTTPS address for each imp
   const certificate = { isServed: true };
 
@@ -36,6 +40,8 @@ async function setupTest(options: Partial<ImpzMachineHostOptions> = {}) {
 
       throw new TypeError('the socket closed');
     }
+
+    await held.get(path);
 
     return path === '/rpc/imps/url' && certificate.isServed ? addHTTPSAddress(answer) : answer;
   };
@@ -92,7 +98,7 @@ async function setupTest(options: Partial<ImpzMachineHostOptions> = {}) {
 
   const spec = { name: 'greenhouse-k3f9x2', port: 8080, secrets: [] };
 
-  return { ...impz, machines, clock, spec, sent, lost, mute, certificate };
+  return { ...impz, machines, clock, spec, sent, lost, held, mute, certificate };
 }
 
 test.each(machineHostContract)('it %s', async (_name, check) => {
@@ -441,12 +447,7 @@ test('it says there is no room when the create of an imp fails for want of RAM',
 test('it says there is no room when the create of an imp fails for want of disk', async () => {
   const ctx = await setupTest();
 
-  const error = { code: 'DISK_FULL', message: '' };
-
-  ctx.impd.fail('operations/wait', {
-    status: 200,
-    body: { json: { id: 'op-1', state: 'failed', revision: 1, steps: [], error } },
-  });
+  ctx.impd.fail('operations/wait', buildFailedOperationAnswer({ code: 'DISK_FULL', message: '' }));
 
   const ensured = await ctx.machines.ensure(ctx.spec);
 
@@ -507,12 +508,10 @@ test('it says there is no room when a wake fails for want of RAM after its answe
   await ctx.machines.ensure(ctx.spec);
   await ctx.machines.sleep(ctx.spec.name);
 
-  const error = { code: 'RAM_BUDGET_EXCEEDED', message: '' };
-
-  ctx.impd.fail('operations/wait', {
-    status: 200,
-    body: { json: { id: 'op-1', state: 'failed', revision: 1, steps: [], error } },
-  });
+  ctx.impd.fail(
+    'operations/wait',
+    buildFailedOperationAnswer({ code: 'RAM_BUDGET_EXCEEDED', message: '' }),
+  );
 
   const ensured = await ctx.machines.ensure(ctx.spec);
 
@@ -543,12 +542,10 @@ test.each([
 
   await ctx.machines.ensure(ctx.spec);
 
-  const error = { code, message: 'A lease holds it.' };
-
-  ctx.impd.fail('operations/wait', {
-    status: 200,
-    body: { json: { id: 'op-1', state: 'failed', revision: 1, steps: [], error } },
-  });
+  ctx.impd.fail(
+    'operations/wait',
+    buildFailedOperationAnswer({ code, message: 'A lease holds it.' }),
+  );
 
   const slept = await ctx.machines.sleep(ctx.spec.name);
 
@@ -593,33 +590,99 @@ test('it answers a sleep of a stopped imp as asleep', async () => {
   expect(slept).toStrictEqual({ kind: 'asleep' });
 });
 
+test.each([
+  ['sleep', { kind: 'asleep' }, ['asleep']],
+  ['remove', undefined, []],
+] as const)('it answers %s only once impz has ended the work', async (call, outcome, states) => {
+  const ctx = await setupTest();
+
+  await ctx.machines.ensure(ctx.spec);
+
+  const countWaits = () =>
+    ctx.impd.calls.filter((made) => made.procedure === 'operations/wait').length;
+
+  const waitsBefore = countWaits();
+  const ended = Promise.withResolvers<void>();
+
+  ctx.held.set('/rpc/operations/wait', ended.promise);
+
+  const calling: Promise<unknown> = ctx.machines[call](ctx.spec.name);
+
+  await waitFor(() => {
+    expect(countWaits()).toBeGreaterThan(waitsBefore);
+  });
+
+  const before = Bun.peek.status(calling);
+
+  ended.resolve();
+
+  const answer = await calling;
+  const listed = await ctx.machines.list();
+
+  expect({ before, answer, states: listed.map((machine) => machine.state) }).toStrictEqual({
+    before: 'pending',
+    answer: outcome,
+    states: [...states],
+  });
+});
+
 test.each(['sleep', 'remove'] as const)(
-  'it answers %s only once impz has ended the work',
+  'it throws when impz cannot find the operation of a %s',
   async (call) => {
     const ctx = await setupTest();
 
     await ctx.machines.ensure(ctx.spec);
 
-    const countWaits = () =>
-      ctx.impd.calls.filter((made) => made.procedure === 'operations/wait').length;
-
-    const waitsBefore = countWaits();
-
-    ctx.impd.stall('operations/wait');
-
-    const calling = toSettledResult<unknown>(ctx.machines[call](ctx.spec.name));
-
-    await waitFor(() => {
-      expect(countWaits()).toBeGreaterThan(waitsBefore);
+    ctx.impd.fail('operations/wait', {
+      code: 'NOT_FOUND',
+      status: 404,
+      message: 'operation op-1 not found',
+      data: { kind: 'operation', name: 'op-1' },
     });
 
-    ctx.clock.advance(60_000);
+    const settled = await toSettledResult<unknown>(ctx.machines[call](ctx.spec.name));
 
-    const settled = await calling;
-
-    expect(settled.status).toBe('rejected');
+    expect(settled).toMatchObject({
+      status: 'rejected',
+      reason: { message: 'impz refused: NOT_FOUND: operation op-1 not found' },
+    });
   },
 );
+
+test('it takes an imp that the removal no longer finds as removed', async () => {
+  const ctx = await setupTest();
+
+  await ctx.machines.ensure(ctx.spec);
+
+  ctx.impd.fail(
+    'operations/wait',
+    buildFailedOperationAnswer({ code: 'NOT_FOUND', message: 'The imp is gone.' }),
+  );
+
+  const removed = await toSettledResult(ctx.machines.remove(ctx.spec.name));
+
+  expect(removed.status).toBe('fulfilled');
+});
+
+test('it gives the machine that took the name while it woke the first one', async () => {
+  const ctx = await setupTest();
+  const made = await ctx.machines.ensure(ctx.spec);
+  const imp = await ctx.impd.client.imps.get({ name: 'previews/greenhouse-k3f9x2' });
+
+  // the first read still finds the imp that the other has since replaced
+  ctx.impd.fail(
+    'imps/get',
+    {
+      status: 200,
+      body: { json: { ...imp, id: '00000000-0000-4000-8000-000000000000' } },
+    },
+    { times: 1 },
+  );
+
+  const ensured = await ctx.machines.ensure(ctx.spec);
+
+  expect(ensured).toStrictEqual(made);
+});
 
 test('it takes an imp that went during its removal as removed', async () => {
   const ctx = await setupTest();

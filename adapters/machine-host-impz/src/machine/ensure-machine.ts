@@ -79,9 +79,7 @@ async function bringUp(ensure: Ensure) {
   if (imp.httpPort !== spec.port) {
     ensure.markSent();
 
-    const updated = await ctx.client.imps.update({ name: ref, httpPort: spec.port }, { signal });
-
-    await waitForChange(ctx.client, updated, signal);
+    await ctx.client.imps.update({ name: ref, httpPort: spec.port }, { signal });
   }
 
   await writeGrants(ctx, { ref, secrets: spec.secrets, signal }, ensure.markSent);
@@ -94,7 +92,9 @@ async function bringUp(ensure: Ensure) {
   await waitForChange(ctx.client, woken, signal);
   await waitForDaemon(ctx, ref, signal);
 
-  const machine = await readMachine(ctx.client, { ...imp, state: 'running' }, signal);
+  // another imp may have taken the name since the first read
+  const awake = await readMadeImp(ctx, ref, signal);
+  const machine = await readMachine(ctx.client, awake, signal);
 
   return machine;
 }
@@ -120,10 +120,15 @@ async function readBootedImp(ensure: Ensure, ref: string): Promise<Imp> {
     ? createImp(ctx, ensure.spec, ensure.signal)
     : waitForCreate(ctx, found, ensure.signal));
 
-  const made = await readImp(ctx.client, ref, ensure.signal);
+  return readMadeImp(ctx, ref, ensure.signal);
+}
+
+// The imp that impz just made or woke.
+async function readMadeImp(ctx: ImpzHostContext, ref: string, signal: AbortSignal): Promise<Imp> {
+  const made = await readImp(ctx.client, ref, signal);
 
   if (made === null) {
-    throw new ImpzError(`impz made no imp named ${ref}`);
+    throw new ImpzError(`impz has no imp named ${ref} any more`);
   }
 
   return made;

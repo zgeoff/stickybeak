@@ -1,6 +1,6 @@
 import type { MachineHost } from '@stickybeak/previews';
 import { pickFailure } from '../client/pick-failure.ts';
-import { readImp } from '../client/read-imp.ts';
+import { isNotFound, readImp } from '../client/read-imp.ts';
 import { toImpzError } from '../client/to-impz-error.ts';
 import { waitForChange } from '../client/wait-for-change.ts';
 import { withTimeLimit } from '../client/with-time-limit.ts';
@@ -37,15 +37,15 @@ async function sendSleep(
 
     return { kind: 'asleep' };
   } catch (error) {
+    if (isNotFound(error)) {
+      return { kind: 'asleep' };
+    }
+
     // impz refuses a sleep in its answer, or in the operation that the answer names
     const failure = pickFailure(error);
 
     if (failure.kind !== 'refused') {
       throw error;
-    }
-
-    if (failure.code === 'NOT_FOUND') {
-      return { kind: 'asleep' };
     }
 
     if (failure.code === 'LEASED') {
