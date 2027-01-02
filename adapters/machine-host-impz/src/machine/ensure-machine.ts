@@ -4,6 +4,7 @@ import { match } from 'ts-pattern';
 import { pickFailure } from '../client/pick-failure.ts';
 import { readImp } from '../client/read-imp.ts';
 import { toImpzError } from '../client/to-impz-error.ts';
+import { waitForChange } from '../client/wait-for-change.ts';
 import { withTimeLimit } from '../client/with-time-limit.ts';
 import { answerLimitMs } from '../constants.ts';
 import { ImpzError } from '../impz-error.ts';
@@ -86,11 +87,16 @@ async function bringUp(ensure: Ensure) {
   // waking a running imp changes nothing, and an idle one may have gone to sleep since the read
   ensure.markSent();
 
-  const awake = await ctx.client.imps.wake({ name: ref, restartError: true }, { signal });
+  const woken = await ctx.client.imps.wake({ name: ref, restartError: true }, { signal });
 
-  await waitForDaemon(ctx, ref, signal);
+  await waitForChange(ctx.client, woken, signal);
 
-  const machine = await readMachine(ctx.client, { ...awake, state: 'running' }, signal);
+  // another imp may have taken the name since the first read, or take it later, so the rest goes by ID
+  const awake = await readMadeImp(ctx, ref, signal);
+
+  await waitForDaemon(ctx, awake.id, signal);
+
+  const machine = await readMachine(ctx.client, awake, signal);
 
   return machine;
 }
@@ -116,10 +122,15 @@ async function readBootedImp(ensure: Ensure, ref: string): Promise<Imp> {
     ? createImp(ctx, ensure.spec, ensure.signal)
     : waitForCreate(ctx, found, ensure.signal));
 
-  const made = await readImp(ctx.client, ref, ensure.signal);
+  return readMadeImp(ctx, ref, ensure.signal);
+}
+
+// The imp that impz just made or woke.
+async function readMadeImp(ctx: ImpzHostContext, ref: string, signal: AbortSignal): Promise<Imp> {
+  const made = await readImp(ctx.client, ref, signal);
 
   if (made === null) {
-    throw new ImpzError(`impz made no imp named ${ref}`);
+    throw new ImpzError(`impz has no imp named ${ref} any more`);
   }
 
   return made;

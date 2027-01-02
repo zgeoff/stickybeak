@@ -1,6 +1,6 @@
-import { waitForOperation } from '@impz/client';
 import type { MachineSpec } from '@stickybeak/previews';
 import { pickFailure } from '../client/pick-failure.ts';
+import { waitForChange } from '../client/wait-for-change.ts';
 import type { ImpzHostContext } from '../types.ts';
 
 // Makes the imp and waits for its boot.
@@ -18,7 +18,7 @@ export async function createImp(
   ctx.retryKeys.set(spec.name, { port: spec.port, key: retryKey });
 
   try {
-    const operation = await ctx.client.imps.create(
+    const created = await ctx.client.imps.create(
       {
         name: spec.name,
         project: options.project,
@@ -37,7 +37,7 @@ export async function createImp(
     // would replay a refusal that room has since cured
     ctx.retryKeys.delete(spec.name);
 
-    await waitForOperation(ctx.client, operation.id, { signal });
+    await waitForChange(ctx.client, created, signal);
   } catch (error) {
     if (pickFailure(error).kind !== 'no-answer') {
       ctx.retryKeys.delete(spec.name);

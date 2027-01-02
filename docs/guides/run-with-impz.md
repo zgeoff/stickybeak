@@ -6,9 +6,9 @@ enters its machine.
 
 ## Before you start
 
-- An impz host on version 9 or later, on a tailnet, that
+- An impz host on version 9.0.0-rc.17 or later, on a tailnet, that
   [serves HTTPS](https://github.com/zgeoff/impz/blob/main/docs/guides/https.md) there. This guide's
-  `impz` commands match version 9.0.0-rc.12. The server refuses a host that can't enforce an egress
+  `impz` commands match version 9.0.0-rc.17. The server refuses a host that can't enforce an egress
   policy, which `impz info` reports, or that lacks a feature it needs, as
   [When the server refuses to start](#when-the-server-refuses-to-start) shows. This guide calls its
   API `https://impz.example.com`.
@@ -217,7 +217,7 @@ wakes it too.
 | `machines.tokenFile: there is no token`     | [Make the impz token](#make-the-impz-token) again.                                         |
 | `machines.tokenFile: impz answered 401`     | Remove the token with `impz tokens remove stickybeak`, and make a new one.                 |
 | `machines.url: ... has no HTTPS domain`     | [Set up HTTPS](https://github.com/zgeoff/impz/blob/main/docs/guides/https.md) on the host. |
-| `machines.url: ... lacks`                   | Upgrade the impz host to version 9 or later.                                               |
+| `machines.url: ... lacks`                   | Upgrade the impz host to version 9.0.0-rc.17 or later.                                     |
 | `machines.url: ... can't enforce`           | Fix the host's firewall, until `impz info` reports the egress policies enforced.           |
 | `machines.url: the server can't use`        | Check the URL, and that this computer reaches the host's API.                              |
 | `names the secret ... does not define`      | Define the secret under `machines.secrets`, or drop it from the repo.                      |
